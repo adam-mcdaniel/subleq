@@ -1,0 +1,118 @@
+use std::str::FromStr;
+use crate::*;
+use crate::asm::*;
+use lalrpop_util::ParseError;
+
+grammar(filename: &str, script: &str);
+
+match {
+    r"[ \t\r]+" => { },
+    r"//[^\n]*" => { },
+    _
+}
+
+pub Program: Program = {
+    "\n"* <lines:(<Line> "\n"+)*> =>? {
+        let mut p = Program::new();
+        for line in lines {
+            p.emit_line(line)
+        }
+        Ok(p)
+    }
+}
+
+
+pub(crate) Lines: Vec<Line> = {
+    "\n"* <lines:(<Line> "\n"+)*> => <>,
+}
+
+Line: Line = {
+    "@" <Var> ":" => Line::Label(<>),
+    <name:Var> "=" <c:C> => Line::Var(name, c),
+    <Op> => Line::Op(<>),
+}
+
+Op: Op = {
+    <src:O> <dst:O> <jmp:L?> => {
+        let o = Op::new(src, dst);
+        if let Some(jmp) = jmp {
+            o.jmp_to(jmp)
+        } else {
+            o
+        }
+    }
+}
+
+O: Operand = {
+    <C> => Operand::Constant(<>),
+    <L> => Operand::Location(<>),
+}
+
+L: Location = {
+    <l:L> "[" <o:LiteralConstant> "]" => Location::Offset(l.into(), o),
+    <l:L> "." "src" => Location::Offset(l.into(), 0),
+    <l:L> "." "dst" => Location::Offset(l.into(), 1),
+    <l:L> "." "jmp" => Location::Offset(l.into(), 2),
+    <Var> => Location::Var(<>),
+    "@" <Var> => Location::Label(<>),
+    "#" <LiteralConstant> => Location::Address(<>),
+    // "?" => Location::Next,
+    "IO" => Location::Io,
+    "HALT" => Location::Halt,
+    "(" <L> ")" => <>,
+}
+
+C: Constant = {
+    <WideConstant> => <>,
+    <LiteralConstant> => Constant::Literal(<>)
+}
+
+WideConstant: Constant = {
+    <Str> => Constant::Array(<>.chars().map(|x| Constant::Literal(x as u8 as i64)).collect()),
+    List<"{", C, ",", "}"> => Constant::Array(<>),
+    "{" <c:C> ";" <count:LiteralConstant>  "}" => Constant::Array({
+        let mut result = vec![];
+        for i in 0..count {
+            result.push(c.clone());
+        }
+        result
+    }),
+    "&" <L> => Constant::AddressOf(<>),
+}
+
+LiteralConstant: i64 = {
+    <lhs:LiteralConstant> "+" <rhs:LiteralConstantFactor> => lhs + rhs,
+    <lhs:LiteralConstant> "-" <rhs:LiteralConstantFactor> => lhs - rhs,
+    <LiteralConstantFactor> => <>
+}
+
+LiteralConstantFactor: i64 = {
+    <lhs:LiteralConstantFactor> "*" <rhs:LiteralConstantAtom> => lhs * rhs,
+    <lhs:LiteralConstantFactor> "/" <rhs:LiteralConstantAtom> => lhs / rhs,
+    <lhs:LiteralConstantFactor> "%" <rhs:LiteralConstantAtom> => lhs % rhs,
+    <LiteralConstantAtom> => <>
+}
+LiteralConstantAtom: i64 = {
+    <Int> => <>,
+    <Chr> => <> as u8 as i64,
+    "(" <LiteralConstant> ")" => <>,
+}
+
+Int: i64 = <s:r"-?[0-9]+"> => i64::from_str(s).unwrap();
+Str: String = <s:r#""(\\.|[^"])*""#> => String::from(&s[1..s.len()-1]).replace("\\\"", "\"").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0");
+Chr: char = <s:r#"'(\\.|[^'])'"#> => s.replace("\\'", "'").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0").chars().nth(1).unwrap() as char;
+
+List<Begin, T, Sep, End>: Vec<T> = {
+    <first:Begin> <list: (<T> <Sep>)*> <end:T?> <last:End> => {
+        match end {
+            None => list.iter().map(|(v, s)| v.clone()).collect(),
+            Some(val) => {
+                let mut list: Vec<_> = list.iter().map(|(v, s)| v.clone()).collect();
+                list.push(val);
+                list
+            }
+        }
+    }
+}
+
+Var: Symbol = <r"[a-zA-Z_][a-zA-Z0-9_]*"> => <>.into();

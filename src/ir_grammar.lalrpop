@@ -1,0 +1,113 @@
+use std::str::FromStr;
+use crate::*;
+use crate::ir::*;
+use lalrpop_util::ParseError;
+
+grammar(filename: &str, script: &str);
+
+match {
+    r"[ \t\r]+" => { },
+    r"//[^\n]*" => { },
+    _
+}
+
+Int: i64 = <s:r"[0-9]+"> => i64::from_str(s).unwrap();
+Str: String = <s:r#""(\\.|[^"])*""#> => String::from(&s[1..s.len()-1]).replace("\\\"", "\"").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0");
+Chr: char = <s:r#"'(\\.|[^'])'"#> => s.replace("\\'", "'").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0").chars().nth(1).unwrap() as char;
+
+List<Begin, T, Sep, End>: Vec<T> = {
+    <first:Begin> <list: (<T> <Sep>)*> <end:T?> <last:End> => {
+        match end {
+            None => list.iter().map(|(v, s)| v.clone()).collect(),
+            Some(val) => {
+                let mut list: Vec<_> = list.iter().map(|(v, s)| v.clone()).collect();
+                list.push(val);
+                list
+            }
+        }
+    }
+}
+
+pub Program: IRProgram = {
+    Defs => IRProgram::from(<>),
+}
+pub Defs: Vec<IRDef> = {
+    "\n"* <(<Def> "\n"*)*> => <>,
+}
+
+Suite: Vec<IRStmt> = {
+    "\n"* "{" "\n"* <Stmt*> "}" => <>
+}
+
+pub Stmt: IRStmt = {
+    "if" <cond:Expr> <then_:Suite> <else_: ("else" <Suite>)?> "\n"* => IRStmt::If(cond.into(), then_, else_.unwrap_or(vec![])),
+    "while" <cond:Expr> <body:Suite> "\n"* => IRStmt::While(cond.into(), body),
+    <Expr> "\n"+ => IRStmt::Expr(<>),
+    "return" <Expr> "\n"+ => IRStmt::Return(<>.into()),
+    "break" "\n"+ => IRStmt::Break,
+    "continue" "\n"+ => IRStmt::Continue,
+    <ptr:Expr> "<-" <val:Expr> "\n"+ => IRStmt::Store(ptr.into(), val.into()),
+    <vars:List<("let" "\n"*), (<Var> "=" <Expr>), ("\n"* "," "\n"*), "in">> <body:Suite> "\n"* => IRStmt::Let(vars, body)
+}
+
+pub Constant: IRConst = {
+    List<"[", Constant, ",", "]"> => IRConst::Array(<>),
+    <Str> => IRConst::Array(<>.chars().map(|x| IRConst::Literal(x as u8 as i64)).chain([IRConst::Literal(0)].into_iter()).collect()),
+    "@" <Var> => IRConst::RefFunc(<>),
+    <Int> => IRConst::Literal(<>),
+    <Chr> => IRConst::Literal(<> as u8 as i64),
+}
+
+pub Expr: IRExpr = {
+    <ExprTerm2> => <>,
+}
+
+ExprTerm2: IRExpr = {
+    <lhs:ExprTerm1> "+" <rhs:ExprTerm2> => IRExpr::Builtin(Arc::new(IRBinop::Add), vec![lhs, rhs]),
+    <lhs:ExprTerm1> "-" <rhs:ExprTerm2> => IRExpr::Builtin(Arc::new(IRBinop::Sub), vec![lhs, rhs]),
+    <ExprTerm1> => <>
+}
+
+ExprTerm1: IRExpr = {
+    <lhs:ExprUnary> "*" <rhs:ExprTerm1> => IRExpr::Builtin(Arc::new(IRBinop::Mul), vec![lhs, rhs]),
+    <lhs:ExprUnary> "/" <rhs:ExprTerm1> => IRExpr::Builtin(Arc::new(IRBinop::Div), vec![lhs, rhs]),
+    <ExprUnary> => <>
+}
+
+ExprUnary: IRExpr = {
+    "-" <ExprUnary> => IRExpr::Builtin(Arc::new(IRUnop::Neg), vec![<>]),
+    "*" <ExprUnary> => IRExpr::Load(<>.into()),
+    "&" <Var> => IRExpr::RefVar(<>),
+    <ExprAtom> => <>
+}
+
+ExprAtom: IRExpr = {
+    <Constant> => IRExpr::Const(<>),
+    <Var> => IRExpr::Var(<>),
+    <f:ExprAtom> <args:List<"(", Expr, ",", ")">> => {
+        match f {
+            IRExpr::Var(ref name) => {
+                match name.as_ref() {
+                    "putchar" => IRExpr::Builtin(Arc::new(PutChar), args),
+                    "getchar" => IRExpr::Builtin(Arc::new(GetChar), args),
+                    "gtz" => IRExpr::Builtin(Arc::new(IRUnop::Gtz), args),
+                    "lez" => IRExpr::Builtin(Arc::new(IRUnop::Lez), args),
+                    "exit" => IRExpr::Builtin(Arc::new(Exit), args),
+                    // "add" => IRExpr::Builtin(Arc::new(IRBinop::Add), args),
+                    // "sub" => IRExpr::Builtin(Arc::new(IRBinop::Sub), args),
+                    // "neg" => IRExpr::Builtin(Arc::new(IRUnop::Neg), args),
+                    _ => IRExpr::Call(f.into(), args)
+                }
+            }
+            _ => IRExpr::Call(f.into(), args)
+        }
+    },
+    "(" <Expr> ")" => <>,
+}
+
+Def: IRDef = {
+    "@" <name:Var> "=" <args:List<"(", Var, ",", ")">> <body: Suite> => IRDef::Func(IRFunc::new(name, args, body)),
+    <name:Var> "=" <c:Constant> => IRDef::Static(name, c)
+}
+
+Var: Symbol = <r"[\^%#!\.a-zA-Z_][\^%#!\.a-zA-Z0-9_]*"> => <>.into();
