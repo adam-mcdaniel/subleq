@@ -1,0 +1,10 @@
+
+C = 0
+@main:
+    IO C
+    0 C @done
+    C IO
+    0 0 @main
+
+@done:
+    0 0 HALT

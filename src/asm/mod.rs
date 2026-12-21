@@ -1,5 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
-
+use std::{collections::{BTreeMap, BTreeSet}, io::Write, fmt::{Display, Debug, Formatter, Result as FmtResult}};
 use crate::{Symbol, asm::parser::{Line, parse_lines}};
 mod parser;
 pub use parser::parse;
@@ -50,6 +49,25 @@ impl Constant {
                 }
                 words
             },
+        }
+    }
+}
+
+impl Display for Constant {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match self {
+            Self::Literal(x) => write!(f, "{x}"),
+            Self::AddressOf(x) => write!(f, "&{x}"),
+            Self::Array(x) => {
+                write!(f, "{{")?;
+                for (i, item) in x.iter().enumerate() {
+                    if i != 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{item}")?;
+                }
+                write!(f, "}}")
+            }
         }
     }
 }
@@ -117,6 +135,21 @@ impl Location {
     }
 }
 
+impl Display for Location {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        use Location::*;
+        match self {
+            Address(x) => write!(f, "#{x}"),
+            Offset(x, o) => write!(f, "{x}[{o}]"),
+            Var(name) => write!(f, "{name}"),
+            Label(label) => write!(f, "@{label}"),
+            Next => write!(f, "?"),
+            Io => write!(f, "IO"),
+            Halt => write!(f, "HALT")
+        }
+    }
+}
+
 impl core::ops::Add<i64> for Location {
     type Output = Self;
     fn add(self, rhs: i64) -> Self::Output {
@@ -147,6 +180,16 @@ impl Operand {
         match self {
             Self::Constant(c) => layout.constant(c),
             Self::Location(x) => x.solve(addr, layout)
+        }
+    }
+}
+
+impl Display for Operand {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        use Operand::*;
+        match self {
+            Constant(c) => write!(f, "{c}"),
+            Location(l) => write!(f, "{l}"),
         }
     }
 }
@@ -199,7 +242,17 @@ impl Op {
     }
 }
 
-#[derive(Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+impl Display for Op {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        write!(f, "{} {}", self.src, self.dst)?;
+        if self.jmp != Operand::Location(Location::Next) {
+            write!(f, "{}", self.jmp)?
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Program {
     pub code: Vec<(Symbol, Vec<Op>)>,
     pub variables: Vec<(Symbol, Constant)>,
@@ -231,9 +284,9 @@ impl Program {
         false
     }
 
-    pub fn emit(&mut self, code: impl AsRef<str>) -> Result<(), String> {
+    pub fn emit(&mut self, code: impl AsRef<str>) -> anyhow::Result<()> {
         let code = code.as_ref();
-        let lines = parse_lines("internal", code);
+        let lines = parse_lines("internal", code)?;
         for line in lines {
             self.emit_line(line);
         }
@@ -335,6 +388,38 @@ impl Program {
     }
 }
 
+impl Display for Program {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        let layout = self.layout();
+        for (i, x) in self.assemble(&layout).iter().enumerate() {
+            if i != 0 && i % 3 == 0 {
+                write!(f, "\n")?;
+            }
+            write!(f, "{x}")?;
+            if i % 3 != 2 {
+                write!(f, " ")?;
+            }
+        }
+        writeln!(f)
+    }
+}
+
+
+impl Debug for Program {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        for (var, val) in &self.variables {
+            writeln!(f, "{var} = {val}")?
+        }
+        for (label, ops) in &self.code {
+            writeln!(f, "@{label}:")?;
+            for op in ops {
+                writeln!(f, "\t{op}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Layout {
     pub labels: BTreeMap<Symbol, i64>,
@@ -354,10 +439,7 @@ impl Layout {
         self.constants.get(c).copied().expect(&format!("Constant {c:?} is not defined"))
     }
 
-    pub fn annotate(&self, memory: &[i64]) -> String {
-        let mut result = String::new();
-        use core::fmt::Write;
-
+    pub fn annotate(&self, memory: &[i64], result: &mut dyn Write) -> anyhow::Result<()> {
         let invert = |m: BTreeMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
         let inverted_labels = invert(self.labels.clone());
         let invert = |m: BTreeMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
@@ -369,31 +451,33 @@ impl Layout {
         for (i, x) in memory.iter().enumerate() {
             let addr = i as i64;
             if let Some(label) = inverted_labels.get(&addr) {
-                write!(&mut result, "\n@{label}:\n\t");
+                write!(result, "\n@{label}:\n")?;
                 triple_idx = 0;
             } else if !showed_constants && let Some(label) = inverted_constants.get(&addr) {
-                write!(&mut result, "\nCONSTANTS:\n\t");
+                write!(result, "\nCONSTANTS:\n")?;
                 triple_idx = 0;
                 showed_constants = true;
             } else if let Some(label) = inverted_variables.get(&addr) {
-                write!(&mut result, "\n${label}:\n\t");
+                write!(result, "\n${label}:\n")?;
                 triple_idx = 0;
             }
 
             if triple_idx % 3 == 0 {
-                if result.chars().last() == Some('\t') {
-                    result.pop();
-                } else {
-                    result.push('\n')
-                }
-                write!(&mut result, "{}:\t", addr);
+                // if result.chars().last() == Some('\t') {
+                //     result.pop();
+                // } else {
+                //     result.push('\n')
+                // }
+                write!(result, "\n{}:\n", addr);
             }
-            write!(&mut result, "{x} ");
+            write!(result, "{x} ");
             triple_idx += 1;
         }
-        result.trim().to_owned()
+        // result.trim().to_owned()
+        Ok(())
     }
 }
+
 
 
 #[cfg(test)]
@@ -428,7 +512,7 @@ mod tests {
         println!("Layout:\n{layout:#?}");
         
         let mut memory = p.assemble(&layout);
-        println!("{}", layout.annotate(&memory));
+        layout.annotate(&memory, &mut std::io::stdout());
         let mut input = VecDeque::new();
         let mut output = vec![];
         interpret(&mut memory, &mut input, &mut output).expect("Could not interpret");
@@ -466,7 +550,8 @@ mod tests {
         println!("---LAYOUT---\n{layout:#?}\n---\n");
         
         let mut memory = p.assemble(&layout);
-        println!("---ANNOTATED_MEMORY---\n{}\n---\n", layout.annotate(&memory).trim());
+        layout.annotate(&memory, &mut std::io::stdout());
+        // println!("---ANNOTATED_MEMORY---\n{}\n---\n", layout.annotate(&memory).trim());
         let mut input = VecDeque::new();
         let mut output = vec![];
         interpret(&mut memory, &mut input, &mut output).expect("Could not interpret");
@@ -573,7 +658,7 @@ mod tests {
 
         let layout = p.layout();
         let mut memory = p.assemble(&layout);
-        println!("---ANNOTATED_MEMORY---\n{}\n---\n", layout.annotate(&memory).trim());
+        // println!("---ANNOTATED_MEMORY---\n{}\n---\n", layout.annotate(&memory).trim());
         let mut input: VecDeque<u8> = VecDeque::new();
         let mut output: Vec<u8> = vec![];
 

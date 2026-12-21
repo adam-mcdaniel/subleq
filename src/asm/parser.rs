@@ -15,7 +15,7 @@ pub(crate) enum Line {
 
 
 
-pub fn parse(filename: &str, input: impl ToString) -> Program {
+pub fn parse(filename: &str, input: impl ToString) -> anyhow::Result<Program> {
     // Strip the user's code of all comments
     let mut code = input.to_string();
     code += "\n";
@@ -23,16 +23,18 @@ pub fn parse(filename: &str, input: impl ToString) -> Program {
     // Parse the users code and return the resulting TIR
     match asm_grammar::ProgramParser::new().parse(filename, &code, &code) {
         // if the parser succeeds, build will succeed
-        Ok(parsed) => parsed,
+        Ok(parsed) => Ok(parsed),
         // if the parser succeeds, annotate code with comments
         Err(e) => {
-            eprintln!("{}", format_error(&code, e));
-            exit(1);
+            // eprintln!("{}", format_error(&code, e));
+            // return Err()
+            Err(anyhow::anyhow!("{}", format_error(&code, e))
+                .context("Failed to parse assembly"))
         }
     }
 }
 
-pub(crate) fn parse_lines(filename: &str, input: impl ToString) -> Vec<Line> {
+pub(crate) fn parse_lines(filename: &str, input: impl ToString) -> anyhow::Result<Vec<Line>> {
     // Strip the user's code of all comments
     let mut code = input.to_string();
     code += "\n";
@@ -40,11 +42,12 @@ pub(crate) fn parse_lines(filename: &str, input: impl ToString) -> Vec<Line> {
     // Parse the users code and return the resulting TIR
     match asm_grammar::LinesParser::new().parse(filename, &code, &code) {
         // if the parser succeeds, build will succeed
-        Ok(parsed) => parsed,
+        Ok(parsed) => Ok(parsed),
         // if the parser succeeds, annotate code with comments
         Err(e) => {
-            eprintln!("{}", format_error(&code, e));
-            exit(1);
+            // eprintln!("{}", format_error(&code, e));
+            Err(anyhow::anyhow!("{}", format_error(&code, e))
+                .context("Failed to parse assembly"))
         }
     }
 }

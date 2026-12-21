@@ -7,7 +7,7 @@ use crate::ir::parser::parse_defs;
 use std::sync::Arc;
 
 mod parser;
-// pub use parser::parse;
+pub use parser::parse;
 
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -61,6 +61,19 @@ impl IRBuiltin for IRBinop {
                 env.zero("T0");
                 let loop_label = env.get_fresh_label("mul_loop");
                 let done_label = env.get_fresh_label("mul_loop_done");
+                let flip_label = env.get_fresh_label("mul_flip");
+                let start_label = env.get_fresh_label("mul_start");
+                env.emit(format!("0 T2 {flip_label}"));
+                env.emit(format!("0 0 {start_label}"));
+                env.emit(format!("{flip_label}:"));
+                env.zero("T0");
+                env.sub("T2", "T0");
+                env.copy("T0", "T2");      // T2 = -T2
+                env.zero("T0");
+                env.sub("T1", "T0");
+                env.copy("T0", "T1");      // T1 = -T1
+                env.emit(format!("{start_label}:"));
+                env.zero("T0");
                 env.emit(format!("{loop_label}:"));
                 env.emit(format!("0 T2 {done_label}"));
                 env.add("T1", "T0");
@@ -924,7 +937,7 @@ use super::*;
         let mut output = vec![];
         let layout = e.layout();
         let mut memory = e.assemble();
-        println!("{}", layout.annotate(&memory));
+        layout.annotate(&memory, &mut std::io::stdout());
         interpret(&mut memory, &mut VecDeque::new(), &mut output).unwrap();
 
         println!("{output:?}")
@@ -962,7 +975,7 @@ use super::*;
         let mut output = vec![];
         let layout = e.layout();
         let mut memory = e.assemble();
-        println!("{}", layout.annotate(&memory));
+        layout.annotate(&memory, &mut std::io::stdout());
         interpret(&mut memory, &mut VecDeque::new(), &mut output).unwrap();
 
         println!("{output:?}")
@@ -1084,7 +1097,8 @@ use super::*;
         let p = ir_program.compile(10000);
         let layout = p.layout();
         let mut subleq_program = p.assemble(&layout);
-        println!("{}", layout.annotate(&subleq_program));
+        layout.annotate(&subleq_program, &mut std::io::stdout());
+
         interpret(&mut subleq_program, &mut std::io::stdin(), &mut std::io::stdout())
             .expect("uh oh");
     }

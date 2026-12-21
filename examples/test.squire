@@ -1,0 +1,108 @@
+
+TEXT = "Hello world!\n"
+
+@main = () {
+    @putnum(65536)
+    putchar('\n')
+    let i = 0,
+        f = @putstr in {
+        while @lt(i, 10) {
+            if @is_even(i) {
+                f("Even\n")
+            } else {
+                f("Odd\n")
+            }
+            &i <- i+1
+        }
+    }
+
+    let i = 5 in {
+        while i {
+            @putstr(TEXT)
+            &i <- i-1
+        }
+    }
+    exit()
+}
+
+@lt = (a, b) {
+    return gtz(b - a)
+}
+@le = (a, b) {
+    return lez(a - b)
+}
+@gt = (a, b) {
+    return @lt(b, a)
+}
+@ge = (a, b) {
+    return @le(b, a)
+}
+
+@div = (n, d) {
+    let q=0, r=0 in {
+        @divrem(n, d, &q, &r)
+        return q
+    }
+}
+
+@rem = (n, d) {
+    let q=0, r=0 in {
+        @divrem(n, d, &q, &r)
+        return r
+    }
+}
+
+@divrem = (n, d, ^q, ^r) {
+    let count = 0 in {
+        while @ge(n - d, 0) {
+            &count <- count + 1
+            &n <- n - d
+        }
+        ^q <- count
+        ^r <- n
+    }
+}
+
+@putnum = (n) {
+    let r = 0 in {
+        @divrem(n, 10, &n, &r)
+        if @gt(n, 0) {
+            @putnum(n)
+        }
+        putchar(r + '0')
+    }
+}
+
+@not = (x) {
+    if x {
+        return 0
+    } else {
+        return 1
+    }
+}
+
+@is_even = (a) {
+    if a {
+        return @is_odd(a - 1)
+    } else {
+        return 1
+    }
+}
+
+@is_odd = (a) {
+    if a {
+        return @is_even(a - 1)
+    } else {
+        return 0
+    }
+}
+
+
+@putstr = (^str) {
+    let i = 0 in {
+        while *(^str + i) {
+            putchar(*(^str + i))
+            &i <- i + 1
+        }
+    }
+}

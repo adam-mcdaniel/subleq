@@ -1,0 +1,59 @@
+// + 43
+// , 44
+// - 45
+// . 46
+// < 60
+// > 62
+// [ 91
+// ] 93
+
+
+TAPE={0 * 100}
+PTR=&TAPE
+NPTR=0
+PC=&CODE
+NPC=0
+RET=0
+CALL=0
+TMP=0
+CODE = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
+@main:
+//    &@print_hello_world CALL
+//    &@c1 RET
+//    0 0 @call
+//@c1:
+//    &@print_hello_world CALL
+//    &@c2 RET
+//    0 0 @call
+//@c2:
+
+
+    0 0 HALT
+
+@call:
+    @call_jump.jmp @call_jump.jmp
+    CALL @call_jump.jmp
+    CALL CALL
+    0 0 @call_jump
+@call_jump:
+    0 0 @call_jump
+@return:
+    @call_jump.jmp @call_jump.jmp
+    RET @call_jump.jmp
+    RET RET
+    0 0 @call_jump
+
+@print_hello_world:
+    'H' IO
+    'e' IO
+    'l' IO
+    'l' IO
+    'o' IO
+    ' ' IO
+    'w' IO
+    'o' IO
+    'r' IO
+    'l' IO
+    'd' IO
+    '\n' IO
+    0 0 @return

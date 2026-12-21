@@ -1,0 +1,26 @@
+c = 0
+neg = 0
+t = 0
+
+@main:
+    IO c
+    0 c @done
+
+    t t
+    neg neg
+    c neg
+    neg t
+
+    ('a' - 1) t @print
+    26 t @lower
+    0 0 @print
+
+@lower:
+    ' ' c
+
+@print:
+    c IO
+    0 0 @main
+
+@done:
+    0 0 HALT

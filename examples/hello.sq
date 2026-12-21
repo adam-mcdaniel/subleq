@@ -1,0 +1,13 @@
+@main:
+    'H' IO
+    'e' IO
+    'l' IO
+    'l' IO
+    'o' IO
+    ' ' IO
+    'w' IO
+    'o' IO
+    'r' IO
+    'l' IO
+    'd' IO
+    0 0 HALT

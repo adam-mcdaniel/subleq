@@ -1,0 +1,148 @@
+// A brainfuck interpreter.
+//
+// The program it runs is the string in CODE. That program's input and
+// output are this machine's IO.
+//
+//   +  43     ,  44     -  45     .  46
+//   <  60     >  62     [  91     ]  93
+//
+// Cells hold 0 to 255 and wrap around. Any other character in CODE is
+// skipped, and the 0 after the string ends the program.
+
+CODE  = {"++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++.", 0}
+
+CELL  = 0     // the tape cell under the pointer, held here while it is current
+CHAR  = 0     // the program character being looked at
+DEPTH = 0     // above 0 while skipping to a matching bracket: how deeply nested
+DIR   = -1    // how the program counter moves: -1 forward, 1 backward
+NDIR  = 1     // always the opposite of DIR
+STEP  = 0     // how the tape pointer moves: -1 right, 1 left
+NEG   = 0     // scratch, always 0 between uses
+CHECK = 0     // scratch
+
+// Defined last, so the tape is the last thing in memory.
+TAPE  = {0; 300}
+
+// Moving is done by subtracting, which is why forward and right are -1.
+
+@main:
+    0 0 @read
+
+// Step the program counter, then fetch the character it points at.
+// The program counter is the first operand of @fetch.
+@advance:
+    DIR @fetch.src
+@read:
+    CHAR CHAR
+@fetch:
+    CODE NEG
+    NEG CHAR
+    NEG NEG
+    0 CHAR @halt            // the 0 at the end of the program
+    0 DEPTH @decode         // not skipping: run this character
+
+// Skipping to a matching bracket: only [ and ] count.
+    90 CHAR @advance
+    1 CHAR @skip_open       // [
+    1 CHAR @advance
+    1 CHAR @skip_close      // ]
+    0 0 @advance
+@skip_open:
+    DIR DEPTH @skip_done    // one deeper going forward, one shallower going back
+    0 0 @advance
+@skip_close:
+    NDIR DEPTH @skip_done   // the other way round
+    0 0 @advance
+@skip_done:                 // found the match: go forward again
+    DIR DIR
+    NDIR NDIR
+    1 DIR
+    -1 NDIR
+    0 0 @advance
+
+// Work out which command CHAR is, by counting it down past each one.
+@decode:
+    42 CHAR @advance
+    1 CHAR @plus
+    1 CHAR @comma
+    1 CHAR @minus
+    1 CHAR @dot
+    13 CHAR @advance
+    1 CHAR @left
+    1 CHAR @advance
+    1 CHAR @right
+    28 CHAR @advance
+    1 CHAR @open
+    1 CHAR @advance
+    1 CHAR @close
+    0 0 @advance
+
+@plus:
+    -1 CELL
+    CHECK CHECK
+    CELL CHECK
+    -256 CHECK @plus_wrap   // CHECK = 256 - CELL
+    0 0 @advance
+@plus_wrap:                 // 255 + 1 is 0
+    CELL CELL @advance
+
+@minus:
+    1 CELL @minus_low
+    0 0 @advance
+@minus_low:                 // CELL is now 0 or -1
+    CHECK CHECK
+    CELL CHECK @advance     // 0 is fine
+    -256 CELL               // 0 - 1 is 255
+    0 0 @advance
+
+@dot:
+    CELL IO
+    0 0 @advance
+
+@comma:
+    IO CELL
+    0 0 @advance
+
+// < and > put CELL back on the tape, move the tape pointer, and pick up
+// the cell there. The tape pointer is the four operands written TAPE.
+@left:
+    STEP STEP
+    -1 STEP
+    0 0 @save
+@right:
+    STEP STEP
+    1 STEP
+@save:
+    TAPE TAPE               // clear the cell on the tape
+    CELL NEG
+@save_add:
+    NEG TAPE                // and set it to CELL
+    NEG NEG
+    STEP @save.src          // move the pointer
+    STEP @save.dst
+    STEP @save_add.dst
+    STEP @load.src
+    CELL CELL
+@load:
+    TAPE NEG                // CELL = the cell now under the pointer
+    NEG CELL
+    NEG NEG @advance
+
+@open:
+    0 CELL @open_skip
+    0 0 @advance
+@open_skip:                 // the cell is 0: skip forward to the matching ]
+    -1 DEPTH
+    0 0 @advance
+
+@close:
+    0 CELL @advance         // the cell is 0: carry on past the loop
+    -1 DEPTH                // otherwise go backward to the matching [
+    DIR DIR
+    NDIR NDIR
+    -1 DIR
+    1 NDIR
+    0 0 @advance
+
+@halt:
+    0 0 HALT

@@ -1,0 +1,17 @@
+a = 6
+b = 7
+product = 0
+neg = 0
+
+@loop:
+    a neg
+    neg product
+    neg neg
+
+    1 b @done
+    0 0 @loop
+
+@done:
+    product IO
+    '\n' IO
+    0 0 HALT

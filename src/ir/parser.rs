@@ -7,7 +7,7 @@ use lalrpop_util::lalrpop_mod;
 lalrpop_mod!(ir_grammar);
 
 
-pub fn parse(filename: &str, input: impl ToString) -> Result<IRProgram, String> {
+pub fn parse(filename: &str, input: impl ToString) -> anyhow::Result<IRProgram> {
     // Strip the user's code of all comments
     let mut code = input.to_string();
     code += "\n";
@@ -19,13 +19,14 @@ pub fn parse(filename: &str, input: impl ToString) -> Result<IRProgram, String> 
         // if the parser succeeds, annotate code with comments
         Err(e) => {
             // eprintln!("{}", format_error(&code, e));
-            // exit(1);
-            return Err(format_error(&code, e))
+            // return Err()
+            Err(anyhow::anyhow!("{}", format_error(&code, e))
+                .context("Failed to parse IR"))
         }
     }
 }
 
-pub(crate) fn parse_defs(filename: &str, input: impl ToString) -> Result<Vec<IRDef>, String> {
+pub(crate) fn parse_defs(filename: &str, input: impl ToString) -> anyhow::Result<Vec<IRDef>> {
     // Strip the user's code of all comments
     let mut code = input.to_string();
     code += "\n";
@@ -36,7 +37,10 @@ pub(crate) fn parse_defs(filename: &str, input: impl ToString) -> Result<Vec<IRD
         Ok(parsed) => Ok(parsed),
         // if the parser succeeds, annotate code with comments
         Err(e) => {
-            return Err(format_error(&code, e))
+            // eprintln!("{}", format_error(&code, e));
+            // return Err()
+            Err(anyhow::anyhow!("{}", format_error(&code, e))
+                .context("Failed to parse IR"))
         }
     }
 }

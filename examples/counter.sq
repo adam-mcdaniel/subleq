@@ -1,0 +1,7 @@
+C = 5
+@counter:
+    '!' IO
+    1 C @done
+    0 0 @counter
+@done:
+    0 0 HALT
