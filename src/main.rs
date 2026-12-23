@@ -1,5 +1,5 @@
 use subleq::{asm, ir, interpret};
-use std::{fs::{File, read_to_string}, io::Write, path::{Path, PathBuf}};
+use std::{fs::{File, read_to_string}, io::{BufWriter, Write}, path::{Path, PathBuf}};
 use clap::{Parser, ValueEnum};
 
 #[derive(Parser)]
@@ -8,7 +8,7 @@ struct Args {
     /// Optional name to operate on
     input: String,
 
-    #[arg(value_enum)]
+    #[arg(short, long, value_enum)]
     target: Option<Target>,
     
     #[arg(short, long)]
@@ -21,15 +21,15 @@ struct Args {
 #[derive(Default, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 enum Target {
     /// Raw subleq output
-    #[default]
     Subleq,
     /// Subleq annotated with label addresses and memory layout
-    AnnotatedSubleq,
+    Annot,
     /// Output subleq assembly, helpful for seeing the IR lowered before
     /// compiled directly to subleq
-    SubleqAssembly,
+    Asm,
 
     /// Interpret the program
+    #[default]
     Interpret
 }
 
@@ -43,18 +43,18 @@ fn compile_ir(args: &Args) -> anyhow::Result<()> {
     // p
     use Target::*;
     let mut output: Box<dyn Write> = match &args.output {
-        Some(file) => Box::new(File::create(file)?),
+        Some(file) => Box::new(BufWriter::new(File::create(file)?)),
         None => Box::new(std::io::stdout())
     };
     match args.target.unwrap_or_default() {
         Subleq => {
             write!(output, "{}", p)?;
         }
-        AnnotatedSubleq => {
+        Annot => {
             let code = p.assemble(&layout);
             layout.annotate(&code, &mut output)?;
         }
-        SubleqAssembly => {
+        Asm => {
             write!(output, "{:?}", p)?;
         }
         Interpret => {
@@ -62,7 +62,7 @@ fn compile_ir(args: &Args) -> anyhow::Result<()> {
             interpret(&mut memory, &mut std::io::stdin(), &mut std::io::stdout())?;
         }
     }
-
+    output.flush();
     Ok(())
 }
 
@@ -80,11 +80,11 @@ fn compile_asm(args: &Args) -> anyhow::Result<()> {
         Subleq => {
             write!(output, "{}", p)?;
         }
-        AnnotatedSubleq => {
+        Annot => {
             let code = p.assemble(&layout);
             layout.annotate(&code, &mut output)?;
         }
-        SubleqAssembly => {
+        Asm => {
             write!(output, "{:?}", p)?;
         }
         Interpret => {
@@ -92,7 +92,7 @@ fn compile_asm(args: &Args) -> anyhow::Result<()> {
             interpret(&mut memory, &mut std::io::stdin(), &mut std::io::stdout())?;
         }
     }
-
+    output.flush();
     Ok(())
 }
 
@@ -103,22 +103,12 @@ fn main() -> anyhow::Result<()> {
     match path.extension().and_then(std::ffi::OsStr::to_str) {
         Some("squire") => {
             compile_ir(&args)?;
-            std::io::stdout().flush()?;
-            eprintln!("Successfully compiled {}", args.input)
         }
         Some("sq") => {
             compile_asm(&args)?;
-            std::io::stdout().flush()?;
-            eprintln!("Successfully assembled {}", args.input)
         }
         _ => {
-            if compile_ir(&args).is_ok() {
-                std::io::stdout().flush()?;
-                eprintln!("Successfully compiled {}", args.input)
-            } else if compile_asm(&args).is_ok() {
-                std::io::stdout().flush()?;
-                eprintln!("Successfully assembled {}", args.input)
-            } else {
+            if compile_ir(&args).is_err() && compile_asm(&args).is_err() {
                 eprintln!("Could not compile or assemble file {}", args.input)
             }
         }

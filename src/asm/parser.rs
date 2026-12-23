@@ -1,8 +1,9 @@
 use crate::*;
-use crate::asm::*;
+use crate::asm::{*, lexer::*};
 use std::process::exit;
 use lalrpop_util::ParseError;
 use lalrpop_util::lalrpop_mod;
+use lazy_static::lazy_static;
 
 lalrpop_mod!(asm_grammar);
 
@@ -13,7 +14,10 @@ pub(crate) enum Line {
     Op(Op)
 }
 
-
+lazy_static!{
+    static ref PROGRAM_PARSER: asm_grammar::ProgramParser = asm_grammar::ProgramParser::new();
+    static ref LINE_PARSER: asm_grammar::LinesParser = asm_grammar::LinesParser::new();
+}
 
 pub fn parse(filename: &str, input: impl ToString) -> anyhow::Result<Program> {
     // Strip the user's code of all comments
@@ -21,14 +25,14 @@ pub fn parse(filename: &str, input: impl ToString) -> anyhow::Result<Program> {
     code += "\n";
 
     // Parse the users code and return the resulting TIR
-    match asm_grammar::ProgramParser::new().parse(filename, &code, &code) {
+    match PROGRAM_PARSER.parse(filename, &code, Lexer::new(&code)) {
         // if the parser succeeds, build will succeed
         Ok(parsed) => Ok(parsed),
         // if the parser succeeds, annotate code with comments
         Err(e) => {
             // eprintln!("{}", format_error(&code, e));
             // return Err()
-            Err(anyhow::anyhow!("{}", format_error(&code, e))
+            Err(anyhow::anyhow!("{}", format_error(&code, lex_error(e)))
                 .context("Failed to parse assembly"))
         }
     }
@@ -40,19 +44,26 @@ pub(crate) fn parse_lines(filename: &str, input: impl ToString) -> anyhow::Resul
     code += "\n";
 
     // Parse the users code and return the resulting TIR
-    match asm_grammar::LinesParser::new().parse(filename, &code, &code) {
+    match LINE_PARSER.parse(filename, &code, Lexer::new(&code)) {
         // if the parser succeeds, build will succeed
         Ok(parsed) => Ok(parsed),
         // if the parser succeeds, annotate code with comments
         Err(e) => {
             // eprintln!("{}", format_error(&code, e));
-            Err(anyhow::anyhow!("{}", format_error(&code, e))
+            Err(anyhow::anyhow!("{}", format_error(&code, lex_error(e)))
                 .context("Failed to parse assembly"))
         }
     }
 }
 
 type Error<'a, T> = ParseError<usize, T, &'a str>;
+
+fn lex_error<'a, T>(e: ParseError<usize, T, LexError>) -> Error<'a, T> {
+    match e {
+        ParseError::User { error } => ParseError::InvalidToken { location: error.location },
+        other => other.map_error(|_| ""),
+    }
+}
 
 /// This formats an error properly given the line, the `unexpected` token as a string,
 /// the line number, and the column number of the unexpected token.

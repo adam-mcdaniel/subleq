@@ -51,6 +51,13 @@ pub Stmt: IRStmt = {
 }
 
 pub Constant: IRConst = {
+    "[" <c:Constant> ";" <i:Int> "]" => {
+        let mut result = vec![];
+        for _ in 0..i {
+            result.push(c.clone())
+        }
+        IRConst::Array(result)
+    },
     List<"[", Constant, ",", "]"> => IRConst::Array(<>),
     <Str> => IRConst::Array(<>.chars().map(|x| IRConst::Literal(x as u8 as i64)).chain([IRConst::Literal(0)].into_iter()).collect()),
     "@" <Var> => IRConst::RefFunc(<>),
@@ -63,14 +70,14 @@ pub Expr: IRExpr = {
 }
 
 ExprTerm2: IRExpr = {
-    <lhs:ExprTerm1> "+" <rhs:ExprTerm2> => IRExpr::Builtin(Arc::new(IRBinop::Add), vec![lhs, rhs]),
-    <lhs:ExprTerm1> "-" <rhs:ExprTerm2> => IRExpr::Builtin(Arc::new(IRBinop::Sub), vec![lhs, rhs]),
+    <lhs:ExprTerm2> "+" <rhs:ExprTerm1> => IRExpr::Builtin(Arc::new(IRBinop::Add), vec![lhs, rhs]),
+    <lhs:ExprTerm2> "-" <rhs:ExprTerm1> => IRExpr::Builtin(Arc::new(IRBinop::Sub), vec![lhs, rhs]),
     <ExprTerm1> => <>
 }
 
 ExprTerm1: IRExpr = {
-    <lhs:ExprUnary> "*" <rhs:ExprTerm1> => IRExpr::Builtin(Arc::new(IRBinop::Mul), vec![lhs, rhs]),
-    <lhs:ExprUnary> "/" <rhs:ExprTerm1> => IRExpr::Builtin(Arc::new(IRBinop::Div), vec![lhs, rhs]),
+    <lhs:ExprTerm1> "*" <rhs:ExprUnary> => IRExpr::Builtin(Arc::new(IRBinop::Mul), vec![lhs, rhs]),
+    <lhs:ExprTerm1> "/" <rhs:ExprUnary> => IRExpr::Builtin(Arc::new(IRBinop::Div), vec![lhs, rhs]),
     <ExprUnary> => <>
 }
 

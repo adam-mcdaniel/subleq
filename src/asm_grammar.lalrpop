@@ -3,13 +3,52 @@ use crate::*;
 use crate::asm::*;
 use lalrpop_util::ParseError;
 
-grammar(filename: &str, script: &str);
+use crate::asm::lexer::{Token, LexError};
 
-match {
-    r"[ \t\r]+" => { },
-    r"//[^\n]*" => { },
-    _
+grammar<'input>(filename: &str, script: &'input str);
+
+extern {
+    type Location = usize;
+    type Error = LexError;
+
+    enum Token<'input> {
+        "\n" => Token::Newline,
+        "@" => Token::At,
+        "#" => Token::Hash,
+        "&" => Token::Ampersand,
+        ":" => Token::Colon,
+        ";" => Token::Semicolon,
+        "," => Token::Comma,
+        "." => Token::Dot,
+        "=" => Token::Equals,
+        "+" => Token::Plus,
+        "-" => Token::Minus,
+        "*" => Token::Star,
+        "/" => Token::Slash,
+        "%" => Token::Percent,
+        "(" => Token::LParen,
+        ")" => Token::RParen,
+        "[" => Token::LBracket,
+        "]" => Token::RBracket,
+        "{" => Token::LBrace,
+        "}" => Token::RBrace,
+        "src" => Token::Src,
+        "dst" => Token::Dst,
+        "jmp" => Token::Jmp,
+        "IO" => Token::Io,
+        "HALT" => Token::Halt,
+        INT => Token::Int(<&'input str>),
+        STR => Token::Str(<&'input str>),
+        CHR => Token::Chr(<&'input str>),
+        IDENT => Token::Ident(<&'input str>),
+    }
 }
+
+// match {
+//     r"[ \t\r]+" => { },
+//     r"//[^\n]*" => { },
+//     _
+// }
 
 pub Program: Program = {
     "\n"* <lines:(<Line> "\n"+)*> =>? {
@@ -98,9 +137,6 @@ LiteralConstantAtom: i64 = {
     "(" <LiteralConstant> ")" => <>,
 }
 
-Int: i64 = <s:r"-?[0-9]+"> => i64::from_str(s).unwrap();
-Str: String = <s:r#""(\\.|[^"])*""#> => String::from(&s[1..s.len()-1]).replace("\\\"", "\"").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0");
-Chr: char = <s:r#"'(\\.|[^'])'"#> => s.replace("\\'", "'").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0").chars().nth(1).unwrap() as char;
 
 List<Begin, T, Sep, End>: Vec<T> = {
     <first:Begin> <list: (<T> <Sep>)*> <end:T?> <last:End> => {
@@ -115,4 +151,12 @@ List<Begin, T, Sep, End>: Vec<T> = {
     }
 }
 
-Var: Symbol = <r"[a-zA-Z_][a-zA-Z0-9_]*"> => <>.into();
+// Int: i64 = <s:r"-?[0-9]+"> => i64::from_str(s).unwrap();
+// Str: String = <s:r#""(\\.|[^"])*""#> => String::from(&s[1..s.len()-1]).replace("\\\"", "\"").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0");
+// Chr: char = <s:r#"'(\\.|[^'])'"#> => s.replace("\\'", "'").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0").chars().nth(1).unwrap() as char;
+// Var: Symbol = <r"[a-zA-Z_][a-zA-Z0-9_]*"> => <>.into();
+
+Int: i64 = <s:INT> => i64::from_str(s).unwrap();
+Str: String = <s:STR> => String::from(&s[1..s.len()-1]).replace("\\\"", "\"").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0");
+Chr: char = <s:CHR> => s.replace("\\'", "'").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\0", "\0").chars().nth(1).unwrap() as char;
+Var: Symbol = <IDENT> => <>.into();

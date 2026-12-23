@@ -36,6 +36,7 @@ pub fn interpret(memory: &mut [i64], input: &mut impl Read, output: &mut impl Wr
         p += 3;
         if a == -1 {
             let mut x = [0];
+            output.flush()?;
             input.read(&mut x)?;
             memory[b as usize] = x[0] as i64;
         } else if b == -1 {
@@ -48,5 +49,6 @@ pub fn interpret(memory: &mut [i64], input: &mut impl Read, output: &mut impl Wr
         }
     }
 
+    output.flush()?;
     Ok(())
 }

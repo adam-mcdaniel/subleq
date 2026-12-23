@@ -1,7 +1,8 @@
-use std::{collections::{BTreeMap, BTreeSet}, io::Write, fmt::{Display, Debug, Formatter, Result as FmtResult}};
+use std::{collections::{BTreeSet, HashMap, BTreeMap}, fmt::{Debug, Display, Formatter, Result as FmtResult}, io::Write};
 use crate::{Symbol, asm::parser::{Line, parse_lines}};
 mod parser;
 pub use parser::parse;
+mod lexer;
 
 /// A constant value operand
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -320,7 +321,7 @@ impl Program {
 
     pub fn layout(&self) -> Layout {
         // The constants used in the program
-        let mut labels = BTreeMap::new();
+        let mut labels = HashMap::new();
         let mut size = 0;
 
         for (label, ops) in &self.code {
@@ -329,7 +330,7 @@ impl Program {
         }
 
         let mut constant_set = BTreeSet::new();
-        let mut constants = BTreeMap::new();
+        let mut constants = HashMap::new();
 
 
         for (_label, ops) in &self.code {
@@ -346,7 +347,7 @@ impl Program {
             size += c.size();
         }
 
-        let mut variables = BTreeMap::new();
+        let mut variables = HashMap::new();
 
         for (name, value) in &self.variables {
             variables.insert(name.clone(), size);
@@ -420,45 +421,45 @@ impl Debug for Program {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug)]
 pub struct Layout {
-    pub labels: BTreeMap<Symbol, i64>,
-    pub constants: BTreeMap<Constant, i64>,
-    pub variables: BTreeMap<Symbol, i64>,
+    pub labels: HashMap<Symbol, i64>,
+    pub constants: HashMap<Constant, i64>,
+    pub variables: HashMap<Symbol, i64>,
     pub size: i64
 }
 
 impl Layout {
     pub fn var(&self, x: &Symbol) -> i64 {
-        self.variables.get(x).copied().expect(&format!("Variable {x:?} is not defined"))
+        self.variables.get(x).copied().unwrap_or_else(|| panic!("Variable {x:?} is not defined"))
     }
     pub fn label(&self, x: &Symbol) -> i64 {
-        self.labels.get(x).copied().expect(&format!("Label {x} is not defined"))
+        self.labels.get(x).copied().unwrap_or_else(|| panic!("Label {x} is not defined"))
     }
     pub fn constant(&self, c: &Constant) -> i64 {
-        self.constants.get(c).copied().expect(&format!("Constant {c:?} is not defined"))
+        self.constants.get(c).copied().unwrap_or_else(|| panic!("Constant {c:?} is not defined"))
     }
 
     pub fn annotate(&self, memory: &[i64], result: &mut dyn Write) -> anyhow::Result<()> {
-        let invert = |m: BTreeMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
+        let invert = |m: HashMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
         let inverted_labels = invert(self.labels.clone());
-        let invert = |m: BTreeMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
+        let invert = |m: HashMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
         let inverted_constants = invert(self.constants.clone());
-        let invert = |m: BTreeMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
+        let invert = |m: HashMap<_, _>| m.into_iter().map(|(k, v)| (v, k)).collect::<BTreeMap<_, _>>();
         let inverted_variables = invert(self.variables.clone());
         let mut triple_idx = 0;
         let mut showed_constants = false;
         for (i, x) in memory.iter().enumerate() {
             let addr = i as i64;
             if let Some(label) = inverted_labels.get(&addr) {
-                write!(result, "\n@{label}:\n")?;
+                write!(result, "\n@{label}:")?;
                 triple_idx = 0;
             } else if !showed_constants && let Some(label) = inverted_constants.get(&addr) {
-                write!(result, "\nCONSTANTS:\n")?;
+                write!(result, "\nCONSTANTS:")?;
                 triple_idx = 0;
                 showed_constants = true;
             } else if let Some(label) = inverted_variables.get(&addr) {
-                write!(result, "\n${label}:\n")?;
+                write!(result, "\n${label}:")?;
                 triple_idx = 0;
             }
 
@@ -468,7 +469,7 @@ impl Layout {
                 // } else {
                 //     result.push('\n')
                 // }
-                write!(result, "\n{}:\n", addr);
+                write!(result, "\n");
             }
             write!(result, "{x} ");
             triple_idx += 1;

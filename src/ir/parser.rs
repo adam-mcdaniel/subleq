@@ -3,9 +3,15 @@ use crate::ir::*;
 use std::process::exit;
 use lalrpop_util::ParseError;
 use lalrpop_util::lalrpop_mod;
+use lazy_static::lazy_static;
 
 lalrpop_mod!(ir_grammar);
 
+
+lazy_static!{
+    static ref PROGRAM_PARSER: ir_grammar::ProgramParser = ir_grammar::ProgramParser::new();
+    static ref DEF_PARSER: ir_grammar::DefsParser = ir_grammar::DefsParser::new();
+}
 
 pub fn parse(filename: &str, input: impl ToString) -> anyhow::Result<IRProgram> {
     // Strip the user's code of all comments
